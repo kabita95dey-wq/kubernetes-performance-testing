@@ -34,3 +34,38 @@ jobs:
           kubectl get pods
           kubectl get deployments
           kubectl get services
+
+      - name: Create JMeter pod
+        run: |
+          kubectl run jmeter \
+            --image=justb4/jmeter:5.5 \
+            --restart=Never \
+            --command -- sleep 3600
+
+          kubectl wait --for=condition=Ready \
+            pod/jmeter --timeout=180s
+
+      - name: Copy JMeter test plan
+        run: |
+          kubectl cp load-test.jmx jmeter:/tmp/load-test.jmx
+
+      - name: Execute JMeter performance test
+        run: |
+          kubectl exec jmeter -- jmeter \
+            -n \
+            -t /tmp/load-test.jmx \
+            -l /tmp/results.jtl \
+            -e \
+            -o /tmp/report
+
+      - name: Collect performance report
+        run: |
+          mkdir -p performance-results
+          kubectl cp jmeter:/tmp/results.jtl performance-results/results.jtl
+          kubectl cp jmeter:/tmp/report performance-results/report
+
+      - name: Upload performance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-performance-report
+          path: performance-results/
